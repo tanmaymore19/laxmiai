@@ -1,0 +1,650 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 4.1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidPair(pair) {
+      return pair is string && pair.size() >= 3 && pair.size() <= 36 && pair.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function ownsParentSession(sessionId) {
+      return (
+        exists(/databases/$(database)/documents/sessions/$(sessionId)) &&
+        get(/databases/$(database)/documents/sessions/$(sessionId)).data.userId == request.auth.uid
+      ) || (
+        existsAfter(/databases/$(database)/documents/sessions/$(sessionId)) &&
+        getAfter(/databases/$(database)/documents/sessions/$(sessionId)).data.userId == request.auth.uid
+      );
+    }
+
+    // Validation Blueprint 1: UserProfile (PII Isolated, Owner-Only)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'baseCurrency', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'baseCurrency', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.baseCurrency is string && data.baseCurrency.size() == 3 && data.baseCurrency == 'INR' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 2: RiskConfig
+    function isValidRiskConfig(data) {
+      return data.keys().hasAll([
+          'userId', 'killSwitchActive', 'maxDailyDrawdownPct', 'maxPositionSizePct',
+          'maxOpenPositions', 'feePct', 'slippagePct', 'tdsPct', 'gstPct', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'killSwitchActive', 'maxDailyDrawdownPct', 'maxPositionSizePct',
+          'maxOpenPositions', 'feePct', 'slippagePct', 'tdsPct', 'gstPct', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        data.killSwitchActive is bool &&
+        data.maxDailyDrawdownPct is number && data.maxDailyDrawdownPct >= 0.25 && data.maxDailyDrawdownPct <= 50 &&
+        data.maxPositionSizePct is number && data.maxPositionSizePct >= 1 && data.maxPositionSizePct <= 100 &&
+        data.maxOpenPositions is number && data.maxOpenPositions >= 1 && data.maxOpenPositions <= 20 &&
+        data.feePct is number && data.feePct >= 0 && data.feePct <= 2 &&
+        data.slippagePct is number && data.slippagePct >= 0 && data.slippagePct <= 5 &&
+        data.tdsPct is number && data.tdsPct >= 0 && data.tdsPct <= 5 &&
+        data.gstPct is number && data.gstPct >= 0 && data.gstPct <= 30 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 3: TradingSession
+    function isValidTradingSession(data) {
+      return data.keys().hasAll([
+          'userId', 'name', 'allocatedCapitalInr', 'availableCashInr', 'netProfitTargetInr',
+          'confirmedNetPnlInr', 'totalFeesGstInr', 'totalTdsInr', 'tradesCount', 'winsCount',
+          'mode', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'name', 'allocatedCapitalInr', 'availableCashInr', 'netProfitTargetInr',
+          'confirmedNetPnlInr', 'totalFeesGstInr', 'totalTdsInr', 'tradesCount', 'winsCount',
+          'mode', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.allocatedCapitalInr is number && data.allocatedCapitalInr > 0 && data.allocatedCapitalInr <= 1000000000 &&
+        data.availableCashInr is number && data.availableCashInr >= 0 && data.availableCashInr <= 1000000000 &&
+        data.netProfitTargetInr is number && data.netProfitTargetInr > 0 && data.netProfitTargetInr <= 1000000000 &&
+        data.confirmedNetPnlInr is number && data.confirmedNetPnlInr >= -1000000000 && data.confirmedNetPnlInr <= 1000000000 &&
+        data.totalFeesGstInr is number && data.totalFeesGstInr >= 0 && data.totalFeesGstInr <= 1000000000 &&
+        data.totalTdsInr is number && data.totalTdsInr >= 0 && data.totalTdsInr <= 1000000000 &&
+        data.tradesCount is number && data.tradesCount >= 0 && data.tradesCount <= 1000000 &&
+        data.winsCount is number && data.winsCount >= 0 && data.winsCount <= data.tradesCount &&
+        data.mode is string && data.mode.size() >= 5 && data.mode.size() <= 16 &&
+        (data.mode == 'PAPER' || data.mode == 'LIVE_SPOT') &&
+        data.status is string && data.status.size() >= 6 && data.status.size() <= 20 &&
+        (data.status == 'ACTIVE' || data.status == 'PAUSED' || data.status == 'TARGET_REACHED' || data.status == 'CLOSED') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 4: SpotPosition
+    function isValidSpotPosition(data) {
+      return data.keys().hasAll([
+          'userId', 'sessionId', 'pair', 'quantity', 'entryPriceInr', 'grossBuyInr',
+          'buyFeeGstInr', 'stopLossInr', 'targetPriceInr', 'exitPriceInr',
+          'sellFeeGstInr', 'sellTdsInr', 'netRealizedPnlInr', 'status',
+          'strategyTag', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'sessionId', 'pair', 'direction', 'quantity', 'entryPriceInr', 'grossBuyInr',
+          'buyFeeGstInr', 'stopLossInr', 'targetPriceInr', 'exitPriceInr',
+          'sellFeeGstInr', 'sellTdsInr', 'netRealizedPnlInr', 'status',
+          'strategyTag', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        isValidId(data.sessionId) &&
+        isValidPair(data.pair) &&
+        (!('direction' in data) || (data.direction is string && data.direction.size() >= 4 && data.direction.size() <= 5 && (data.direction == 'LONG' || data.direction == 'SHORT'))) &&
+        data.quantity is number && data.quantity > 0 && data.quantity <= 1000000000 &&
+        data.entryPriceInr is number && data.entryPriceInr > 0 && data.entryPriceInr <= 1000000000 &&
+        data.grossBuyInr is number && data.grossBuyInr > 0 && data.grossBuyInr <= 1000000000 &&
+        data.buyFeeGstInr is number && data.buyFeeGstInr >= 0 && data.buyFeeGstInr <= 100000000 &&
+        data.stopLossInr is number && data.stopLossInr > 0 && data.stopLossInr <= 1000000000 &&
+        data.targetPriceInr is number && data.targetPriceInr > 0 && data.targetPriceInr <= 1000000000 &&
+        data.exitPriceInr is number && data.exitPriceInr >= 0 && data.exitPriceInr <= 1000000000 &&
+        data.sellFeeGstInr is number && data.sellFeeGstInr >= 0 && data.sellFeeGstInr <= 100000000 &&
+        data.sellTdsInr is number && data.sellTdsInr >= 0 && data.sellTdsInr <= 100000000 &&
+        data.netRealizedPnlInr is number && data.netRealizedPnlInr >= -1000000000 && data.netRealizedPnlInr <= 1000000000 &&
+        data.status is string && data.status.size() >= 4 && data.status.size() <= 12 &&
+        (data.status == 'OPEN' || data.status == 'CLOSED') &&
+        data.strategyTag is string && data.strategyTag.size() >= 1 && data.strategyTag.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 5: CapitalLedgerEntry (Append-Only)
+    function isValidCapitalLedgerEntry(data) {
+      return data.keys().hasAll([
+          'userId', 'sessionId', 'entryType', 'pair', 'grossAmountInr',
+          'feeGstInr', 'tdsInr', 'netAmountInr', 'note', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'sessionId', 'entryType', 'pair', 'grossAmountInr',
+          'feeGstInr', 'tdsInr', 'netAmountInr', 'note', 'createdAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        isValidId(data.sessionId) &&
+        data.entryType is string && data.entryType.size() >= 8 && data.entryType.size() <= 24 &&
+        (data.entryType == 'ALLOCATION' || data.entryType == 'SPOT_BUY' || data.entryType == 'RECONCILED_SELL') &&
+        isValidPair(data.pair) &&
+        data.grossAmountInr is number && data.grossAmountInr >= -1000000000 && data.grossAmountInr <= 1000000000 &&
+        data.feeGstInr is number && data.feeGstInr >= 0 && data.feeGstInr <= 100000000 &&
+        data.tdsInr is number && data.tdsInr >= 0 && data.tdsInr <= 100000000 &&
+        data.netAmountInr is number && data.netAmountInr >= -1000000000 && data.netAmountInr <= 1000000000 &&
+        data.note is string && data.note.size() >= 1 && data.note.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint 6: TradingStrategy
+    function isValidTradingStrategy(data) {
+      return data.keys().hasAll([
+          'userId', 'name', 'pair', 'timeframe', 'entryRule', 'exitRule',
+          'netWinRatePct', 'profitFactor', 'maxDrawdownPct', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'name', 'pair', 'timeframe', 'entryRule', 'exitRule',
+          'netWinRatePct', 'profitFactor', 'maxDrawdownPct', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        isValidPair(data.pair) &&
+        data.timeframe is string && data.timeframe.size() >= 2 && data.timeframe.size() <= 8 &&
+        (data.timeframe == '5m' || data.timeframe == '15m' || data.timeframe == '1h' || data.timeframe == '4h') &&
+        data.entryRule is string && data.entryRule.size() >= 1 && data.entryRule.size() <= 300 &&
+        data.exitRule is string && data.exitRule.size() >= 1 && data.exitRule.size() <= 300 &&
+        data.netWinRatePct is number && data.netWinRatePct >= 0 && data.netWinRatePct <= 100 &&
+        data.profitFactor is number && data.profitFactor >= 0 && data.profitFactor <= 100 &&
+        data.maxDrawdownPct is number && data.maxDrawdownPct >= 0 && data.maxDrawdownPct <= 100 &&
+        data.status is string && data.status.size() >= 6 && data.status.size() <= 16 &&
+        (data.status == 'ACTIVE' || data.status == 'ARCHIVED') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 7: ScheduledInvestment (Future-Date Trading Schedule)
+    function isValidScheduledInvestment(data) {
+      return data.keys().hasAll([
+          'userId', 'extraAmountInr', 'scheduledForMs', 'scheduledDateLabel',
+          'executionMode', 'status', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'extraAmountInr', 'profitTargetInr', 'broker', 'scheduledForMs', 'scheduledDateLabel',
+          'executionMode', 'status', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        data.extraAmountInr is number && data.extraAmountInr > 0 && data.extraAmountInr <= 1000000000 &&
+        (!('profitTargetInr' in data) || (data.profitTargetInr is number && data.profitTargetInr > 0 && data.profitTargetInr <= 1000000000)) &&
+        (!('broker' in data) || (data.broker is string && data.broker.size() >= 7 && data.broker.size() <= 20 && (data.broker == 'coindcx' || data.broker == 'delta_india' || data.broker == 'delta_global'))) &&
+        data.scheduledForMs is number && data.scheduledForMs > 0 && data.scheduledForMs <= 4102444800000 &&
+        data.scheduledDateLabel is string && data.scheduledDateLabel.size() >= 1 && data.scheduledDateLabel.size() <= 40 &&
+        data.executionMode is string && data.executionMode.size() >= 7 && data.executionMode.size() <= 24 &&
+        (data.executionMode == 'AI_AUTO' || data.executionMode == 'INSTITUTIONAL_ONLY' || data.executionMode == 'LAXMIAI_QUANT' || data.executionMode == 'CAPITAL_SHIELD') &&
+        data.status is string && data.status.size() >= 7 && data.status.size() <= 16 &&
+        (data.status == 'PENDING' || data.status == 'APPLIED' || data.status == 'CANCELLED') &&
+        data.note is string && data.note.size() >= 1 && data.note.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 8: BrokerVaultEntry (Server-Encrypted AES-256-GCM Envelope)
+    function isValidBrokerVaultEntry(data) {
+      return data.keys().hasAll([
+          'userId', 'broker', 'ivHex', 'authTagHex', 'cipherHex',
+          'maskedKey', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'broker', 'ivHex', 'authTagHex', 'cipherHex',
+          'maskedKey', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        data.broker is string && data.broker.size() >= 7 && data.broker.size() <= 20 &&
+        (data.broker == 'coindcx' || data.broker == 'delta_india' || data.broker == 'delta_global') &&
+        data.ivHex is string && data.ivHex.size() >= 16 && data.ivHex.size() <= 64 && data.ivHex.matches('^[a-f0-9]+$') &&
+        data.authTagHex is string && data.authTagHex.size() >= 16 && data.authTagHex.size() <= 64 && data.authTagHex.matches('^[a-f0-9]+$') &&
+        data.cipherHex is string && data.cipherHex.size() >= 16 && data.cipherHex.size() <= 4096 && data.cipherHex.matches('^[a-f0-9]+$') &&
+        data.maskedKey is string && data.maskedKey.size() >= 4 && data.maskedKey.size() <= 32 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 9: TradeLearningSnapshot (Append-Only Experience Memory)
+    function isValidLearningSnapshot(data) {
+      return data.keys().hasAll([
+          'userId', 'pair', 'broker', 'marketType', 'outcomeKind', 'marketRegime',
+          'strategyUsed', 'rsi14', 'macdHist', 'emaAlignment', 'volumeRatio',
+          'spreadPct', 'atrPct', 'confluenceScore', 'hourIst', 'timeBucketIst',
+          'entryQuality', 'holdDurationSec', 'feesInr', 'netPnlInr',
+          'maxDrawdownPct', 'exitReason', 'recordedAtMs', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'pair', 'broker', 'marketType', 'outcomeKind', 'marketRegime',
+          'strategyUsed', 'rsi14', 'macdHist', 'emaAlignment', 'volumeRatio',
+          'spreadPct', 'atrPct', 'confluenceScore', 'hourIst', 'timeBucketIst',
+          'entryQuality', 'holdDurationSec', 'feesInr', 'netPnlInr',
+          'maxDrawdownPct', 'exitReason', 'recordedAtMs', 'createdAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        isValidPair(data.pair) &&
+        data.broker is string && data.broker.size() >= 7 && data.broker.size() <= 16 &&
+        (data.broker == 'coindcx' || data.broker == 'delta_india') &&
+        data.marketType is string && data.marketType.size() >= 4 && data.marketType.size() <= 10 &&
+        (data.marketType == 'SPOT' || data.marketType == 'FUTURES' || data.marketType == 'OPTIONS') &&
+        data.outcomeKind is string && data.outcomeKind.size() >= 10 && data.outcomeKind.size() <= 20 &&
+        (data.outcomeKind == 'COMPLETED_TRADE' || data.outcomeKind == 'PAPER_TRADE' || data.outcomeKind == 'REJECTED_SETUP') &&
+        data.marketRegime is string && data.marketRegime.size() >= 6 && data.marketRegime.size() <= 20 &&
+        (data.marketRegime == 'Trending' || data.marketRegime == 'Sideways' || data.marketRegime == 'High Volatility' || data.marketRegime == 'Breakout') &&
+        data.strategyUsed is string && data.strategyUsed.size() >= 1 && data.strategyUsed.size() <= 80 &&
+        data.rsi14 is number && data.rsi14 >= 0 && data.rsi14 <= 100 &&
+        data.macdHist is number && data.macdHist >= -100000000 && data.macdHist <= 100000000 &&
+        data.emaAlignment is string && data.emaAlignment.size() >= 10 && data.emaAlignment.size() <= 20 &&
+        (data.emaAlignment == 'BULLISH_STACK' || data.emaAlignment == 'BEARISH_STACK' || data.emaAlignment == 'NEUTRAL_FLAT') &&
+        data.volumeRatio is number && data.volumeRatio >= 0 && data.volumeRatio <= 1000 &&
+        data.spreadPct is number && data.spreadPct >= 0 && data.spreadPct <= 100 &&
+        data.atrPct is number && data.atrPct >= 0 && data.atrPct <= 100 &&
+        data.confluenceScore is number && data.confluenceScore >= 0 && data.confluenceScore <= 100 &&
+        data.hourIst is number && data.hourIst >= 0 && data.hourIst <= 23 &&
+        data.timeBucketIst is string && data.timeBucketIst.size() >= 1 && data.timeBucketIst.size() <= 32 &&
+        data.entryQuality is string && data.entryQuality.size() >= 1 && data.entryQuality.size() <= 40 &&
+        data.holdDurationSec is number && data.holdDurationSec >= 0 && data.holdDurationSec <= 31536000 &&
+        data.feesInr is number && data.feesInr >= 0 && data.feesInr <= 100000000 &&
+        data.netPnlInr is number && data.netPnlInr >= -1000000000 && data.netPnlInr <= 1000000000 &&
+        data.maxDrawdownPct is number && data.maxDrawdownPct >= 0 && data.maxDrawdownPct <= 100 &&
+        data.exitReason is string && data.exitReason.size() >= 1 && data.exitReason.size() <= 140 &&
+        data.recordedAtMs is number && data.recordedAtMs >= 1 && data.recordedAtMs <= 4102444800000 &&
+        data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint 10: LearnedPattern (Anti-Overfitting Guardrail Enforced in Rules)
+    function isValidLearnedPattern(data) {
+      return data.keys().hasAll([
+          'userId', 'signatureKey', 'category', 'status', 'promotedToLive', 'backtestVerified',
+          'title', 'summary', 'marketType', 'marketRegime', 'pairFilter', 'timeBucketIst',
+          'sampleCount', 'liveTradesCount', 'paperTradesCount', 'winRatePct',
+          'avgNetPnlInr', 'totalNetPnlInr', 'avgMaxDrawdownPct', 'confidenceDelta',
+          'sizeMultiplier', 'aiProviderLabel', 'lastTrainedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'signatureKey', 'category', 'status', 'promotedToLive', 'backtestVerified',
+          'title', 'summary', 'marketType', 'marketRegime', 'pairFilter', 'timeBucketIst',
+          'sampleCount', 'liveTradesCount', 'paperTradesCount', 'winRatePct',
+          'avgNetPnlInr', 'totalNetPnlInr', 'avgMaxDrawdownPct', 'confidenceDelta',
+          'sizeMultiplier', 'aiProviderLabel', 'lastTrainedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        data.signatureKey is string && data.signatureKey.size() >= 1 && data.signatureKey.size() <= 120 &&
+        data.category is string && data.category.size() >= 7 && data.category.size() <= 14 &&
+        (data.category == 'WINNING' || data.category == 'LOSING_TRAP') &&
+        data.status is string && data.status.size() >= 9 && data.status.size() <= 16 &&
+        (data.status == 'LIVE_PROMOTED' || data.status == 'OBSERVING') &&
+        data.promotedToLive is bool &&
+        data.backtestVerified is bool &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 240 &&
+        data.marketType is string && data.marketType.size() >= 3 && data.marketType.size() <= 10 &&
+        (data.marketType == 'SPOT' || data.marketType == 'FUTURES' || data.marketType == 'OPTIONS' || data.marketType == 'ALL') &&
+        data.marketRegime is string && data.marketRegime.size() >= 3 && data.marketRegime.size() <= 20 &&
+        (data.marketRegime == 'Trending' || data.marketRegime == 'Sideways' || data.marketRegime == 'High Volatility' || data.marketRegime == 'Breakout' || data.marketRegime == 'ALL') &&
+        data.pairFilter is string && data.pairFilter.size() >= 1 && data.pairFilter.size() <= 36 &&
+        data.timeBucketIst is string && data.timeBucketIst.size() >= 1 && data.timeBucketIst.size() <= 32 &&
+        data.sampleCount is number && data.sampleCount >= 1 && data.sampleCount <= 1000000 &&
+        data.liveTradesCount is number && data.liveTradesCount >= 0 && data.liveTradesCount <= 1000000 &&
+        data.paperTradesCount is number && data.paperTradesCount >= 0 && data.paperTradesCount <= 1000000 &&
+        data.winRatePct is number && data.winRatePct >= 0 && data.winRatePct <= 100 &&
+        data.avgNetPnlInr is number && data.avgNetPnlInr >= -1000000000 && data.avgNetPnlInr <= 1000000000 &&
+        data.totalNetPnlInr is number && data.totalNetPnlInr >= -1000000000 && data.totalNetPnlInr <= 1000000000 &&
+        data.avgMaxDrawdownPct is number && data.avgMaxDrawdownPct >= 0 && data.avgMaxDrawdownPct <= 100 &&
+        data.confidenceDelta is number && data.confidenceDelta >= -25 && data.confidenceDelta <= 25 &&
+        data.sizeMultiplier is number && data.sizeMultiplier >= 0.25 && data.sizeMultiplier <= 1.5 &&
+        (
+          (data.promotedToLive == false && data.status == 'OBSERVING' && data.confidenceDelta == 0 && data.sizeMultiplier == 1) ||
+          (data.promotedToLive == true && data.status == 'LIVE_PROMOTED' && data.sampleCount >= 10 && data.backtestVerified == true)
+        ) &&
+        data.aiProviderLabel is string && data.aiProviderLabel.size() >= 1 && data.aiProviderLabel.size() <= 60 &&
+        data.lastTrainedAtMs is number && data.lastTrainedAtMs >= 1 && data.lastTrainedAtMs <= 4102444800000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 11: TradeReflectionRule (Mandatory Reward & Penalty Audit Rules)
+    function isValidTradeReflectionRule(data) {
+      return data.keys().hasAll([
+          'userId', 'signatureKey', 'ruleType', 'mistakeCategory', 'direction', 'pair',
+          'baseAsset', 'marketType', 'marketRegime', 'strategyUsed', 'btcTrendAtEntry',
+          'rsiAtEntry', 'volumeRatioAtEntry', 'trustWeightDelta', 'occurrences',
+          'avgNetPnlInr', 'lastNetPnlInr', 'diagnosis', 'exitReason', 'activeBlockUntilMs',
+          'recordedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'signatureKey', 'ruleType', 'mistakeCategory', 'direction', 'pair',
+          'baseAsset', 'marketType', 'marketRegime', 'strategyUsed', 'btcTrendAtEntry',
+          'rsiAtEntry', 'volumeRatioAtEntry', 'trustWeightDelta', 'occurrences',
+          'avgNetPnlInr', 'lastNetPnlInr', 'diagnosis', 'exitReason', 'activeBlockUntilMs',
+          'recordedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        data.signatureKey is string && data.signatureKey.size() >= 1 && data.signatureKey.size() <= 120 &&
+        data.ruleType is string && (data.ruleType == 'REWARD' || data.ruleType == 'PENALTY') &&
+        data.mistakeCategory is string && data.mistakeCategory.size() >= 4 && data.mistakeCategory.size() <= 40 &&
+        (
+          data.mistakeCategory == 'PREMATURE_SHORTING' ||
+          data.mistakeCategory == 'LOW_VOLUME_FALSE_BREAKOUT' ||
+          data.mistakeCategory == 'COUNTER_BTC_TREND' ||
+          data.mistakeCategory == 'SIDEWAYS_CHOP_WHIPSAW' ||
+          data.mistakeCategory == 'OVEREXTENDED_CHASE' ||
+          data.mistakeCategory == 'POOR_RISK_REWARD' ||
+          data.mistakeCategory == 'RESISTANCE_REJECTION_LOSS' ||
+          data.mistakeCategory == 'GENERAL_STOP_OUT' ||
+          data.mistakeCategory == 'PROVEN_TREND_CONTINUATION' ||
+          data.mistakeCategory == 'HIGH_VOLUME_BREAKOUT' ||
+          data.mistakeCategory == 'VWAP_PULLBACK_WIN' ||
+          data.mistakeCategory == 'CONFIRMED_BEARISH_BREAKDOWN' ||
+          data.mistakeCategory == 'EARLY_PROFIT_LOCK_WIN'
+        ) &&
+        data.direction is string && (data.direction == 'LONG' || data.direction == 'SHORT') &&
+        isValidPair(data.pair) &&
+        data.baseAsset is string && data.baseAsset.size() >= 1 && data.baseAsset.size() <= 20 &&
+        data.marketType is string && (data.marketType == 'SPOT' || data.marketType == 'FUTURES' || data.marketType == 'OPTIONS') &&
+        data.marketRegime is string && (data.marketRegime == 'Trending' || data.marketRegime == 'Sideways' || data.marketRegime == 'High Volatility' || data.marketRegime == 'Breakout') &&
+        data.strategyUsed is string && data.strategyUsed.size() >= 1 && data.strategyUsed.size() <= 80 &&
+        data.btcTrendAtEntry is string && (data.btcTrendAtEntry == 'BULLISH' || data.btcTrendAtEntry == 'BEARISH' || data.btcTrendAtEntry == 'NEUTRAL') &&
+        data.rsiAtEntry is number && data.rsiAtEntry >= 0 && data.rsiAtEntry <= 100 &&
+        data.volumeRatioAtEntry is number && data.volumeRatioAtEntry >= 0 && data.volumeRatioAtEntry <= 1000 &&
+        data.trustWeightDelta is number && data.trustWeightDelta >= -30 && data.trustWeightDelta <= 15 &&
+        data.occurrences is number && data.occurrences >= 1 && data.occurrences <= 100000 &&
+        data.avgNetPnlInr is number && data.avgNetPnlInr >= -1000000000 && data.avgNetPnlInr <= 1000000000 &&
+        data.lastNetPnlInr is number && data.lastNetPnlInr >= -1000000000 && data.lastNetPnlInr <= 1000000000 &&
+        data.diagnosis is string && data.diagnosis.size() >= 1 && data.diagnosis.size() <= 240 &&
+        data.exitReason is string && data.exitReason.size() >= 1 && data.exitReason.size() <= 140 &&
+        data.activeBlockUntilMs is number && data.activeBlockUntilMs >= 0 && data.activeBlockUntilMs <= 4102444800000 &&
+        data.recordedAtMs is number && data.recordedAtMs >= 1 && data.recordedAtMs <= 4102444800000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Collection 1: /users/{userId}
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidUserProfile(incoming()) &&
+        request.auth.uid == userId &&
+        existing().uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Collection 2: /riskConfigs/{userId}
+    match /riskConfigs/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId &&
+        isValidRiskConfig(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidRiskConfig(incoming()) &&
+        request.auth.uid == userId &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['killSwitchActive', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'killSwitchActive', 'maxDailyDrawdownPct', 'maxPositionSizePct',
+            'maxOpenPositions', 'feePct', 'slippagePct', 'tdsPct', 'gstPct', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+    }
+
+    // Collection 3: /sessions/{sessionId}
+    match /sessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(sessionId) &&
+        isValidTradingSession(incoming()) &&
+        incoming().status != 'CLOSED' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(sessionId) && isValidTradingSession(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        existing().status != 'CLOSED' &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'allocatedCapitalInr', 'availableCashInr', 'netProfitTargetInr', 'mode', 'status', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'allocatedCapitalInr', 'availableCashInr', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'availableCashInr', 'totalFeesGstInr', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'availableCashInr', 'confirmedNetPnlInr', 'totalFeesGstInr',
+            'totalTdsInr', 'tradesCount', 'winsCount', 'status', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+    }
+
+    // Collection 4: /positions/{positionId}
+    match /positions/{positionId} {
+      allow get: if isSignedIn() && isValidId(positionId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(positionId) &&
+        isValidSpotPosition(incoming()) &&
+        incoming().status == 'OPEN' &&
+        incoming().exitPriceInr == 0 &&
+        incoming().sellFeeGstInr == 0 &&
+        incoming().sellTdsInr == 0 &&
+        incoming().netRealizedPnlInr == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsParentSession(incoming().sessionId);
+      allow update: if isVerifiedUser() && isValidId(positionId) && isValidSpotPosition(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().sessionId == existing().sessionId &&
+        incoming().pair == existing().pair &&
+        (!('direction' in existing()) || incoming().direction == existing().direction) &&
+        incoming().quantity == existing().quantity &&
+        incoming().entryPriceInr == existing().entryPriceInr &&
+        incoming().grossBuyInr == existing().grossBuyInr &&
+        incoming().buyFeeGstInr == existing().buyFeeGstInr &&
+        existing().status == 'OPEN' &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (incoming().status == 'OPEN' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['stopLossInr', 'targetPriceInr', 'updatedAt'])) ||
+          (incoming().status == 'CLOSED' &&
+            incoming().exitPriceInr > 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'exitPriceInr', 'sellFeeGstInr', 'sellTdsInr', 'netRealizedPnlInr', 'status', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    // Collection 5: /capitalEntries/{entryId} (Immutable Append-Only Ledger)
+    match /capitalEntries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(entryId) &&
+        isValidCapitalLedgerEntry(incoming()) &&
+        incoming().createdAt == request.time &&
+        ownsParentSession(incoming().sessionId);
+      allow update, delete: if false;
+    }
+
+    // Collection 6: /strategies/{strategyId}
+    match /strategies/{strategyId} {
+      allow get: if isSignedIn() && isValidId(strategyId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(strategyId) &&
+        isValidTradingStrategy(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(strategyId) && isValidTradingStrategy(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'entryRule', 'exitRule', 'netWinRatePct', 'profitFactor', 'maxDrawdownPct', 'status', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(strategyId) && existing().userId == request.auth.uid;
+    }
+
+    // Collection 7: /scheduledInvestments/{scheduleId} (Terminal-Locked Future Top-Ups)
+    match /scheduledInvestments/{scheduleId} {
+      allow get: if isSignedIn() && isValidId(scheduleId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(scheduleId) &&
+        isValidScheduledInvestment(incoming()) &&
+        incoming().status == 'PENDING' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(scheduleId) && isValidScheduledInvestment(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        existing().status == 'PENDING' &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt']) ||
+          (incoming().status == 'PENDING' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'extraAmountInr', 'profitTargetInr', 'broker', 'scheduledForMs', 'scheduledDateLabel', 'executionMode', 'note', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    // Collection 8: /brokerVault/{vaultId} (Owner-Only Persistent Encrypted Broker Keys)
+    match /brokerVault/{vaultId} {
+      allow get: if isSignedIn() && isValidId(vaultId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(vaultId) &&
+        isValidBrokerVaultEntry(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(vaultId) && isValidBrokerVaultEntry(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().broker == existing().broker &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'ivHex', 'authTagHex', 'cipherHex', 'maskedKey', 'isActive', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(vaultId) && existing().userId == request.auth.uid;
+    }
+
+    // Collection 9: /learningSnapshots/{snapshotId} (Owner-Only Append-Only Learning Memory)
+    match /learningSnapshots/{snapshotId} {
+      allow get: if isSignedIn() && isValidId(snapshotId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(snapshotId) &&
+        isValidLearningSnapshot(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Collection 10: /learnedPatterns/{patternId} (Owner-Only Discovered Winning & Avoid Patterns)
+    match /learnedPatterns/{patternId} {
+      allow get: if isSignedIn() && isValidId(patternId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(patternId) &&
+        isValidLearnedPattern(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(patternId) && isValidLearnedPattern(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().signatureKey == existing().signatureKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(patternId) && existing().userId == request.auth.uid;
+    }
+
+    // Collection 11: /tradeReflections/{ruleId} (Owner-Only Mandatory Reward Lessons & Penalty Rules)
+    match /tradeReflections/{ruleId} {
+      allow get: if isSignedIn() && isValidId(ruleId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(ruleId) &&
+        isValidTradeReflectionRule(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(ruleId) && isValidTradeReflectionRule(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().signatureKey == existing().signatureKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(ruleId) && existing().userId == request.auth.uid;
+    }
+  }
+}

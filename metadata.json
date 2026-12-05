@@ -1,0 +1,6 @@
+{
+  "name": "LaxmiAI — Autonomous Crypto Trading System",
+  "description": "Autonomous real-broker crypto trading system for CoinDCX and Delta Exchange with quantitative strategies, AI-managed risk factor, daily reports, and Indian tax reconciliation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

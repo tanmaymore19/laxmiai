@@ -1,0 +1,857 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Owner operator profile for LaxmiAI trading workspace without raw PII exposure.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display handle of the operator."
+        },
+        "baseCurrency": {
+          "type": "string",
+          "enum": ["INR"],
+          "maxLength": 8,
+          "description": "Accounting currency for Indian tax and broker reconciliation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "baseCurrency", "createdAt", "updatedAt"]
+    },
+    "RiskConfig": {
+      "title": "RiskConfig",
+      "description": "AI-managed risk engine thresholds and global kill-switch state for a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "killSwitchActive": {
+          "type": "boolean",
+          "description": "When true, blocks all new orders immediately."
+        },
+        "maxDailyDrawdownPct": {
+          "type": "number",
+          "description": "Maximum allowed daily net loss percentage of session capital."
+        },
+        "maxPositionSizePct": {
+          "type": "number",
+          "description": "Maximum capital percentage permitted in a single position."
+        },
+        "maxOpenPositions": {
+          "type": "integer",
+          "description": "Maximum concurrent open positions."
+        },
+        "feePct": {
+          "type": "number",
+          "description": "Broker fee rate percentage per leg."
+        },
+        "slippagePct": {
+          "type": "number",
+          "description": "Estimated execution slippage buffer percentage per leg."
+        },
+        "tdsPct": {
+          "type": "number",
+          "description": "Indian Section 194S TDS rate percentage deducted on applicable sell gross value."
+        },
+        "gstPct": {
+          "type": "number",
+          "description": "Indian GST percentage charged on exchange trading fees."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "killSwitchActive",
+        "maxDailyDrawdownPct",
+        "maxPositionSizePct",
+        "maxOpenPositions",
+        "feePct",
+        "slippagePct",
+        "tdsPct",
+        "gstPct",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TradingSession": {
+      "title": "TradingSession",
+      "description": "Capital allocation and strict reconciled net P/L target session.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable session label including active mode."
+        },
+        "allocatedCapitalInr": {
+          "type": "number",
+          "description": "INR capital assigned to this session."
+        },
+        "availableCashInr": {
+          "type": "number",
+          "description": "Unallocated INR cash currently available for entries."
+        },
+        "netProfitTargetInr": {
+          "type": "number",
+          "description": "Strict reconciled net INR profit goal after fees, GST, TDS, and slippage."
+        },
+        "confirmedNetPnlInr": {
+          "type": "number",
+          "description": "Cumulative confirmed realized net P/L in INR across closed positions."
+        },
+        "totalFeesGstInr": {
+          "type": "number",
+          "description": "Cumulative exchange fees plus 18% GST paid in INR."
+        },
+        "totalTdsInr": {
+          "type": "number",
+          "description": "Cumulative TDS deducted on sell transactions in INR."
+        },
+        "tradesCount": {
+          "type": "integer",
+          "description": "Count of reconciled closed trades in this session."
+        },
+        "winsCount": {
+          "type": "integer",
+          "description": "Count of reconciled closed trades with positive net P/L."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["PAPER", "LIVE_SPOT"],
+          "maxLength": 16,
+          "description": "Execution mode for the session."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "PAUSED", "TARGET_REACHED", "CLOSED"],
+          "maxLength": 20,
+          "description": "Lifecycle status; CLOSED is terminal."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "allocatedCapitalInr",
+        "availableCashInr",
+        "netProfitTargetInr",
+        "confirmedNetPnlInr",
+        "totalFeesGstInr",
+        "totalTdsInr",
+        "tradesCount",
+        "winsCount",
+        "mode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SpotPosition": {
+      "title": "SpotPosition",
+      "description": "1x unleveraged crypto position with full buy/sell fee, GST, and TDS accounting.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent TradingSession document ID."
+        },
+        "pair": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 36,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Broker market symbol such as BTCINR, BTCUSD, 1000PEPEUSD, or C-BTC-100000-281125."
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["LONG", "SHORT"],
+          "description": "Optional directional side of the trade (LONG = BUY, SHORT = SELL on Futures/Options)."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Asset units purchased (1x unleveraged)."
+        },
+        "entryPriceInr": {
+          "type": "number",
+          "description": "Effective buy execution price in INR."
+        },
+        "grossBuyInr": {
+          "type": "number",
+          "description": "Gross INR value of the buy leg before fees."
+        },
+        "buyFeeGstInr": {
+          "type": "number",
+          "description": "Buy trading fee plus 18% GST in INR."
+        },
+        "stopLossInr": {
+          "type": "number",
+          "description": "Protective stop-loss price in INR."
+        },
+        "targetPriceInr": {
+          "type": "number",
+          "description": "Target exit price in INR clearing net profit hurdle."
+        },
+        "exitPriceInr": {
+          "type": "number",
+          "description": "Reconciled sell execution price in INR (0 while OPEN)."
+        },
+        "sellFeeGstInr": {
+          "type": "number",
+          "description": "Sell trading fee plus 18% GST in INR (0 while OPEN)."
+        },
+        "sellTdsInr": {
+          "type": "number",
+          "description": "TDS deducted on sell leg in INR (0 while OPEN)."
+        },
+        "netRealizedPnlInr": {
+          "type": "number",
+          "description": "Strict reconciled net realized P/L in INR (0 while OPEN)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "CLOSED"],
+          "maxLength": 12,
+          "description": "Position state; CLOSED is terminal."
+        },
+        "strategyTag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Originating quantitative strategy label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "sessionId",
+        "pair",
+        "quantity",
+        "entryPriceInr",
+        "grossBuyInr",
+        "buyFeeGstInr",
+        "stopLossInr",
+        "targetPriceInr",
+        "exitPriceInr",
+        "sellFeeGstInr",
+        "sellTdsInr",
+        "netRealizedPnlInr",
+        "status",
+        "strategyTag",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CapitalLedgerEntry": {
+      "title": "CapitalLedgerEntry",
+      "description": "Immutable append-only capital and tax accounting ledger record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Associated TradingSession ID."
+        },
+        "entryType": {
+          "type": "string",
+          "enum": ["ALLOCATION", "SPOT_BUY", "RECONCILED_SELL"],
+          "maxLength": 24,
+          "description": "Category of capital movement."
+        },
+        "pair": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 36,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Market symbol (Spot, Futures, or Options) or INR for cash allocation."
+        },
+        "grossAmountInr": {
+          "type": "number",
+          "description": "Gross INR value before deductions."
+        },
+        "feeGstInr": {
+          "type": "number",
+          "description": "Exchange trading fee plus 18% GST in INR."
+        },
+        "tdsInr": {
+          "type": "number",
+          "description": "Section 194S TDS deducted in INR."
+        },
+        "netAmountInr": {
+          "type": "number",
+          "description": "Final net INR impact on capital or realized P/L."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Audit description of the ledger event."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "sessionId",
+        "entryType",
+        "pair",
+        "grossAmountInr",
+        "feeGstInr",
+        "tdsInr",
+        "netAmountInr",
+        "note",
+        "createdAt"
+      ]
+    },
+    "TradingStrategy": {
+      "title": "TradingStrategy",
+      "description": "Quantitative candle-backtested trading strategy blueprint.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Strategy name."
+        },
+        "pair": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 36,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Market symbol (Spot, Futures, or Options)."
+        },
+        "timeframe": {
+          "type": "string",
+          "enum": ["5m", "15m", "1h", "4h"],
+          "maxLength": 8,
+          "description": "Candle interval."
+        },
+        "entryRule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Deterministic entry condition."
+        },
+        "exitRule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Deterministic exit and stop rule."
+        },
+        "netWinRatePct": {
+          "type": "number",
+          "description": "Backtested win rate percentage after fees, GST, and TDS."
+        },
+        "profitFactor": {
+          "type": "number",
+          "description": "Net profit factor across historical candles."
+        },
+        "maxDrawdownPct": {
+          "type": "number",
+          "description": "Peak-to-trough drawdown percentage."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "ARCHIVED"],
+          "maxLength": 16,
+          "description": "Strategy lifecycle status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "pair",
+        "timeframe",
+        "entryRule",
+        "exitRule",
+        "netWinRatePct",
+        "profitFactor",
+        "maxDrawdownPct",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScheduledInvestment": {
+      "title": "ScheduledInvestment",
+      "description": "Optional future-date capital top-up instruction automatically applied by AI when due.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "extraAmountInr": {
+          "type": "number",
+          "description": "INR investment amount to deploy on the scheduled future date/time."
+        },
+        "profitTargetInr": {
+          "type": "number",
+          "description": "Optional desired net profit target in INR for the scheduled session."
+        },
+        "broker": {
+          "type": "string",
+          "enum": ["coindcx", "delta_india", "delta_global"],
+          "maxLength": 20,
+          "description": "Optional target broker for the scheduled session."
+        },
+        "scheduledForMs": {
+          "type": "number",
+          "description": "Target future Unix timestamp in milliseconds."
+        },
+        "scheduledDateLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Formatted date label for display."
+        },
+        "executionMode": {
+          "type": "string",
+          "enum": ["AI_AUTO", "INSTITUTIONAL_ONLY", "LAXMIAI_QUANT", "CAPITAL_SHIELD"],
+          "maxLength": 24,
+          "description": "Execution mode associated with the scheduled capital."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "APPLIED", "CANCELLED"],
+          "maxLength": 16,
+          "description": "Lifecycle status; APPLIED and CANCELLED are terminal."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Summary note or execution confirmation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "extraAmountInr",
+        "scheduledForMs",
+        "scheduledDateLabel",
+        "executionMode",
+        "status",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BrokerVaultEntry": {
+      "title": "BrokerVaultEntry",
+      "description": "Server-encrypted AES-256-GCM broker API credential envelope persisted per user and broker (zero plaintext stored).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "broker": {
+          "type": "string",
+          "enum": ["coindcx", "delta_india", "delta_global"],
+          "maxLength": 20,
+          "description": "Exchange broker identifier."
+        },
+        "ivHex": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$",
+          "description": "AES-256-GCM initialization vector in hex."
+        },
+        "authTagHex": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$",
+          "description": "AES-256-GCM authentication tag in hex."
+        },
+        "cipherHex": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 4096,
+          "pattern": "^[a-f0-9]+$",
+          "description": "Server-encrypted ciphertext payload in hex."
+        },
+        "maskedKey": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Masked API key suffix for UI display."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether this broker is the single active broker for the user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "broker",
+        "ivHex",
+        "authTagHex",
+        "cipherHex",
+        "maskedKey",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TradeLearningSnapshot": {
+      "title": "TradeLearningSnapshot",
+      "description": "Structured post-trade or skipped-setup learning snapshot storing entry market context, indicators, execution quality, and realized outcome.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pair": { "type": "string", "minLength": 3, "maxLength": 36, "pattern": "^[A-Z0-9_\\-]+$" },
+        "broker": { "type": "string", "enum": ["coindcx", "delta_india"] },
+        "marketType": { "type": "string", "enum": ["SPOT", "FUTURES", "OPTIONS"] },
+        "outcomeKind": { "type": "string", "enum": ["COMPLETED_TRADE", "PAPER_TRADE", "REJECTED_SETUP"] },
+        "marketRegime": { "type": "string", "enum": ["Trending", "Sideways", "High Volatility", "Breakout"] },
+        "strategyUsed": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rsi14": { "type": "number", "minimum": 0, "maximum": 100 },
+        "macdHist": { "type": "number", "minimum": -100000000, "maximum": 100000000 },
+        "emaAlignment": { "type": "string", "enum": ["BULLISH_STACK", "BEARISH_STACK", "NEUTRAL_FLAT"] },
+        "volumeRatio": { "type": "number", "minimum": 0, "maximum": 1000 },
+        "spreadPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "atrPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "confluenceScore": { "type": "number", "minimum": 0, "maximum": 100 },
+        "hourIst": { "type": "number", "minimum": 0, "maximum": 23 },
+        "timeBucketIst": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "entryQuality": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "holdDurationSec": { "type": "number", "minimum": 0, "maximum": 31536000 },
+        "feesInr": { "type": "number", "minimum": 0, "maximum": 100000000 },
+        "netPnlInr": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
+        "maxDrawdownPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "exitReason": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "recordedAtMs": { "type": "number", "minimum": 1, "maximum": 4102444800000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "pair",
+        "broker",
+        "marketType",
+        "outcomeKind",
+        "marketRegime",
+        "strategyUsed",
+        "rsi14",
+        "macdHist",
+        "emaAlignment",
+        "volumeRatio",
+        "spreadPct",
+        "atrPct",
+        "confluenceScore",
+        "hourIst",
+        "timeBucketIst",
+        "entryQuality",
+        "holdDurationSec",
+        "feesInr",
+        "netPnlInr",
+        "maxDrawdownPct",
+        "exitReason",
+        "recordedAtMs",
+        "createdAt"
+      ]
+    },
+    "LearnedPattern": {
+      "title": "LearnedPattern",
+      "description": "Discovered winning pattern or losing anti-pattern with anti-overfitting minimum-sample guardrail enforcement.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "signatureKey": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["WINNING", "LOSING_TRAP"] },
+        "status": { "type": "string", "enum": ["LIVE_PROMOTED", "OBSERVING"] },
+        "promotedToLive": { "type": "boolean" },
+        "backtestVerified": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "marketType": { "type": "string", "enum": ["SPOT", "FUTURES", "OPTIONS", "ALL"] },
+        "marketRegime": { "type": "string", "enum": ["Trending", "Sideways", "High Volatility", "Breakout", "ALL"] },
+        "pairFilter": { "type": "string", "minLength": 1, "maxLength": 36 },
+        "timeBucketIst": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "sampleCount": { "type": "number", "minimum": 1, "maximum": 1000000 },
+        "liveTradesCount": { "type": "number", "minimum": 0, "maximum": 1000000 },
+        "paperTradesCount": { "type": "number", "minimum": 0, "maximum": 1000000 },
+        "winRatePct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "avgNetPnlInr": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
+        "totalNetPnlInr": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
+        "avgMaxDrawdownPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "confidenceDelta": { "type": "number", "minimum": -25, "maximum": 25 },
+        "sizeMultiplier": { "type": "number", "minimum": 0.25, "maximum": 1.5 },
+        "aiProviderLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "lastTrainedAtMs": { "type": "number", "minimum": 1, "maximum": 4102444800000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "signatureKey",
+        "category",
+        "status",
+        "promotedToLive",
+        "backtestVerified",
+        "title",
+        "summary",
+        "marketType",
+        "marketRegime",
+        "pairFilter",
+        "timeBucketIst",
+        "sampleCount",
+        "liveTradesCount",
+        "paperTradesCount",
+        "winRatePct",
+        "avgNetPnlInr",
+        "totalNetPnlInr",
+        "avgMaxDrawdownPct",
+        "confidenceDelta",
+        "sizeMultiplier",
+        "aiProviderLabel",
+        "lastTrainedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TradeReflectionRule": {
+      "title": "TradeReflectionRule",
+      "description": "Mandatory post-trade Reward Lesson or Penalty Rule used by the pre-trade mistake audit gate.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "signatureKey": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ruleType": { "type": "string", "enum": ["REWARD", "PENALTY"] },
+        "mistakeCategory": {
+          "type": "string",
+          "enum": [
+            "PREMATURE_SHORTING",
+            "LOW_VOLUME_FALSE_BREAKOUT",
+            "COUNTER_BTC_TREND",
+            "SIDEWAYS_CHOP_WHIPSAW",
+            "OVEREXTENDED_CHASE",
+            "POOR_RISK_REWARD",
+            "RESISTANCE_REJECTION_LOSS",
+            "GENERAL_STOP_OUT",
+            "PROVEN_TREND_CONTINUATION",
+            "HIGH_VOLUME_BREAKOUT",
+            "VWAP_PULLBACK_WIN",
+            "CONFIRMED_BEARISH_BREAKDOWN",
+            "EARLY_PROFIT_LOCK_WIN"
+          ]
+        },
+        "direction": { "type": "string", "enum": ["LONG", "SHORT"] },
+        "pair": { "type": "string", "minLength": 3, "maxLength": 36, "pattern": "^[A-Z0-9_\\-]+$" },
+        "baseAsset": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "marketType": { "type": "string", "enum": ["SPOT", "FUTURES", "OPTIONS"] },
+        "marketRegime": { "type": "string", "enum": ["Trending", "Sideways", "High Volatility", "Breakout"] },
+        "strategyUsed": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "btcTrendAtEntry": { "type": "string", "enum": ["BULLISH", "BEARISH", "NEUTRAL"] },
+        "rsiAtEntry": { "type": "number", "minimum": 0, "maximum": 100 },
+        "volumeRatioAtEntry": { "type": "number", "minimum": 0, "maximum": 1000 },
+        "trustWeightDelta": { "type": "number", "minimum": -30, "maximum": 15 },
+        "occurrences": { "type": "number", "minimum": 1, "maximum": 100000 },
+        "avgNetPnlInr": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
+        "lastNetPnlInr": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
+        "diagnosis": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "exitReason": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "activeBlockUntilMs": { "type": "number", "minimum": 0, "maximum": 4102444800000 },
+        "recordedAtMs": { "type": "number", "minimum": 1, "maximum": 4102444800000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "signatureKey",
+        "ruleType",
+        "mistakeCategory",
+        "direction",
+        "pair",
+        "baseAsset",
+        "marketType",
+        "marketRegime",
+        "strategyUsed",
+        "btcTrendAtEntry",
+        "rsiAtEntry",
+        "volumeRatioAtEntry",
+        "trustWeightDelta",
+        "occurrences",
+        "avgNetPnlInr",
+        "lastNetPnlInr",
+        "diagnosis",
+        "exitReason",
+        "activeBlockUntilMs",
+        "recordedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private operator profile keyed by Firebase UID."
+    },
+    "/riskConfigs/{userId}": {
+      "schema": { "$ref": "#/entities/RiskConfig" },
+      "description": "AI-dependent risk parameters and kill-switch keyed by Firebase UID."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TradingSession" },
+      "description": "Trading capital and profit target sessions."
+    },
+    "/positions/{positionId}": {
+      "schema": { "$ref": "#/entities/SpotPosition" },
+      "description": "Positions linked to parent TradingSession."
+    },
+    "/capitalEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/CapitalLedgerEntry" },
+      "description": "Immutable append-only capital and tax accounting entries."
+    },
+    "/strategies/{strategyId}": {
+      "schema": { "$ref": "#/entities/TradingStrategy" },
+      "description": "Backtested quantitative trading strategies."
+    },
+    "/scheduledInvestments/{scheduleId}": {
+      "schema": { "$ref": "#/entities/ScheduledInvestment" },
+      "description": "Future-date scheduled investment capital additions."
+    },
+    "/brokerVault/{vaultId}": {
+      "schema": { "$ref": "#/entities/BrokerVaultEntry" },
+      "description": "Owner-only server-encrypted broker API credential envelopes."
+    },
+    "/learningSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/TradeLearningSnapshot" },
+      "description": "Owner-only append-only historical trade and setup learning snapshots."
+    },
+    "/learnedPatterns/{patternId}": {
+      "schema": { "$ref": "#/entities/LearnedPattern" },
+      "description": "Owner-only discovered winning patterns and avoided losing traps."
+    },
+    "/tradeReflections/{ruleId}": {
+      "schema": { "$ref": "#/entities/TradeReflectionRule" },
+      "description": "Owner-only post-trade Reward Lessons and Penalty Rules enforced by the pre-trade audit gate."
+    }
+  }
+}
